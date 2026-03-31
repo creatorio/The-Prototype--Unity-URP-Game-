@@ -1,2 +1,3 @@
 Force = 5.5;
-currently working on foot ik
+When To allow Free Look
+Foot IK
