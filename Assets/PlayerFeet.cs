@@ -11,13 +11,17 @@ public class AdvancedFootIK : MonoBehaviour
         public Transform bone;
         public Transform target;
         public Transform hint;
+        public Transform groundProbe;
+
         public bool locked;
         public bool wasLocked;
         public Vector3 lockedPos;
         public Quaternion lockedRot;
+
         public Vector3 stepStart;
         public Vector3 stepEnd;
         public float stepT;
+
         public bool right;
         public float stepHeight = 0.15f;
         public float stepThreshold = 0.35f;
