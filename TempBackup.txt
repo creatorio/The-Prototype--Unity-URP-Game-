@@ -1,3 +1,9 @@
-Force = 5.5;
-When To allow Free Look
-Foot IK
+INFO:
+1- Force = 5.5;
+
+DONE:
+1- When To allow Free Look - 
+
+TODO:
+1- Foot IK
+NOTE - Recommend the TODOHIGHLIGHT extention for viewing this file.

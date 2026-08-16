@@ -1,5 +1,4 @@
 using System;
-using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.Animations.Rigging;
 
@@ -12,18 +11,19 @@ public class AdvancedFootIK : MonoBehaviour
         public Transform bone;
         public Transform target;
         public Transform hint;
-        [HideInInspector] public bool locked;
-        [HideInInspector] public bool wasLocked;
-        [HideInInspector] public Vector3 lockedPos;
-        [HideInInspector] public Quaternion lockedRot;
-        [HideInInspector] public Vector3 stepStart;
-        [HideInInspector] public Vector3 stepEnd;
-        [HideInInspector] public float stepT;
+        public bool locked;
+        public bool wasLocked;
+        public Vector3 lockedPos;
+        public Quaternion lockedRot;
+        public Vector3 stepStart;
+        public Vector3 stepEnd;
+        public float stepT;
         public bool right;
         public float stepHeight = 0.15f;
         public float stepThreshold = 0.35f;
     }
-
+    public float stepDuration = 0.15f;
+    public float stepHeight = 0.15f;
     public MouseLook playerController;
     public GameObject feetRigController;
     public Foot left;
@@ -36,50 +36,110 @@ public class AdvancedFootIK : MonoBehaviour
     public float strideScale = 0.5f;
     public float pelvisAdjustSpeed = 10f;
     public float pelvisRotSpeed = 6f;
+    public float targetOffsety = 1;
     public Rigidbody rb;
-
-    void Update()
+    public Vector3 initialPelvis;
+    void LateUpdate()
     {
+        AdjustPelvis();
         footTick(left);
         footTick(right);
     }
 
+    void Start()
+    {
+        initialPelvis = pelvis.localPosition;
+    }
+
+    void AdjustPelvis()
+    {
+        if (!left.wasLocked || !right.wasLocked) return;
+
+        float leftY = left.lockedPos.y;
+        float rightY = right.lockedPos.y;
+
+        // choose lowest foot (prevents stretching)
+        float targetFootY = Mathf.Min(leftY, rightY);
+
+        // desired pelvis height
+        float targetPelvisY = targetFootY + 0.78f; // foot height offset
+
+        Vector3 targetPos = pelvis.position;
+        targetPos.y = targetPelvisY;
+
+        // smooth it
+        pelvis.position = targetPos;
+
+    }
+
     void footTick(Foot foot)
     {
-        Vector3 backLoc = foot.bone.transform.position;
-        Vector3 fwdLoc = foot.bone.GetChild(1).transform.position;
-        Vector3 kneeLoc = foot.bone.parent.GetChild(0).position;
-        Vector3 rayLoc = (fwdLoc + backLoc) / 2;
-        Vector3 downDir = foot.bone.transform.forward;
-        Vector3 kneeDownDir = foot.bone.parent.GetChild(0).up;
-
+        Vector3 backLoc = foot.bone.position;
+        Vector3 fwdLoc = foot.bone.GetChild(1).position;
+        Vector3 rayLoc = (fwdLoc + backLoc) / 2f;
 
         foot.locked = playerController.state == MouseLook.State.Idle;
-        if (foot.locked && !foot.wasLocked)
-        {
-            Physics.Raycast(rayLoc, downDir, out RaycastHit rayHit, rayDistance, groundLayer);
-            Debug.DrawLine(rayLoc, downDir * rayDistance, Color.red, 4, true);
 
-            Physics.Raycast(kneeLoc, kneeDownDir, out RaycastHit kneeRayHit, rayDistance, groundLayer);
-            Debug.DrawLine(kneeLoc, kneeDownDir * rayDistance, Color.blue, 4, true);
-            Vector3 surfaceNormal = rayHit.normal;
+        TwoBoneIKConstraint ik =
+            feetRigController.transform
+            .GetChild(Convert.ToInt32(foot.right))
+            .GetComponent<TwoBoneIKConstraint>();
 
-            foot.wasLocked = true;
+        // Smoothly enable/disable IK.
+        float targetWeight = foot.locked ? 1f : 0f;
 
-            feetRigController.transform.GetChild(Convert.ToInt32(foot.right)).GetComponent<TwoBoneIKConstraint>().weight = 1;
+        ik.weight = Mathf.Lerp(
+            ik.weight,
+            targetWeight,
+            Time.deltaTime * 10f
+        );
 
-            foot.lockedPos = kneeRayHit.point;
-
-            foot.lockedRot = Quaternion.LookRotation(Vector3.ProjectOnPlane(transform.forward, surfaceNormal), surfaceNormal);
-        }
-        if (foot.locked)
-        {
-            foot.target.SetPositionAndRotation(foot.lockedPos, foot.lockedRot);
-        }
         if (!foot.locked)
         {
             foot.wasLocked = false;
-            feetRigController.transform.GetChild(Convert.ToInt32(foot.right)).GetComponent<TwoBoneIKConstraint>().weight = 0;
+            return;
         }
+
+        // Find the actual ground directly underneath the foot.
+        if (!Physics.Raycast(
+            rayLoc + Vector3.up * rayHeight,
+            Vector3.down,
+            out RaycastHit groundHit,
+            rayDistance + rayHeight,
+            groundLayer))
+        {
+            return;
+        }
+
+        Debug.DrawRay(
+            rayLoc + Vector3.up * rayHeight,
+            Vector3.down * (rayDistance + rayHeight),
+            Color.red,
+            0f,
+            true
+        );
+
+        // The actual point on the terrain.
+        foot.lockedPos = groundHit.point;
+
+        // The terrain's orientation.
+        Vector3 surfaceNormal = groundHit.normal;
+
+        // Keep the foot facing the player's forward direction,
+        // while making its Y axis follow the terrain.
+        foot.lockedRot = Quaternion.LookRotation(
+            Vector3.ProjectOnPlane(
+                transform.parent.parent.forward,
+                surfaceNormal
+            ),
+            surfaceNormal
+        );
+
+        foot.target.SetPositionAndRotation(
+            foot.lockedPos + Vector3.up * targetOffsety,
+            foot.lockedRot * Quaternion.Euler(116f, 0f, 0f)
+        );
+
+        foot.wasLocked = true;
     }
 }

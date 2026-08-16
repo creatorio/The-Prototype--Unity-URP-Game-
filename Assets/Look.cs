@@ -1,4 +1,5 @@
 using System;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -100,6 +101,7 @@ public class MouseLook : MonoBehaviour
     [Header("Swimming")]
     [Tooltip("Movement speed while swimming")]
     public float swimSpeed = 4f;
+    public LayerMask swimLayer;
 
     [Tooltip("Upward buoyancy force while swimming")]
     public float buoyancy = 3f;
@@ -218,11 +220,11 @@ public class MouseLook : MonoBehaviour
     public enum CamState
     {
         //fullcamcontrolnorotateplayer
-        FullControl,
+        FullControl = 180,
         //camoffset 1
-        CamRot45,
+        CamRot45 = 45,
         //camoffset 0
-        NoCamRot
+        NoCamRot = 0
     }
     public CamState camState;
     [Space(5)]
@@ -240,12 +242,12 @@ public class MouseLook : MonoBehaviour
     #endregion
     public void OnParentTriggerEnter(Collider other)
     {
-        if (other.CompareTag("Water")) swimming = true;
+        if (other.gameObject.layer == swimLayer) swimming = true;
     }
 
     public void OnParentTriggerExit(Collider other)
     {
-        if (other.CompareTag("Water")) swimming = false;
+        if (other.gameObject.layer == swimLayer) swimming = false;
     }
 
     float hangCooldownTimer;
@@ -393,13 +395,13 @@ public class MouseLook : MonoBehaviour
         // Get shortest angle difference (-180 to 180)
         float delta = Mathf.DeltaAngle(parentY, yRotation);
 
-        if (delta > 45f)
+        if (delta > (float)camState)
         {
-            transform.parent.parent.rotation = Quaternion.Euler(0f, yRotation - 45f, 0f);
+            transform.parent.parent.rotation = Quaternion.Lerp(transform.parent.parent.rotation, Quaternion.Euler(0f, yRotation - (float)camState, 0f), Time.deltaTime * 15f);
         }
-        else if (delta < -45f)
+        else if (delta < -(float)camState)
         {
-            transform.parent.parent.rotation = Quaternion.Euler(0f, yRotation + 45f, 0f);
+            transform.parent.parent.rotation = Quaternion.Lerp(transform.parent.parent.rotation, Quaternion.Euler(0f, yRotation + (float)camState, 0f), Time.deltaTime * 15f);
         }
         transform.parent.rotation = Quaternion.Euler(transform.parent.rotation.eulerAngles.x, yRotation, transform.parent.rotation.eulerAngles.z);
         //92615200010230 -- Complaint Number
@@ -904,7 +906,7 @@ public class MouseLook : MonoBehaviour
         if (swimming)
         {
             //camoffset 1
-            camState = CamState.CamRot45;
+            camState = CamState.NoCamRot;
             state = State.Swim;
             return;
         }
@@ -952,7 +954,6 @@ public class MouseLook : MonoBehaviour
             if (slideCooldownTimer > 0f)
             {
                 //camoffset 1
-                camState = CamState.CamRot45;
                 state = State.Crouch;
                 return;
             }
